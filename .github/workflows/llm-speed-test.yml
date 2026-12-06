@@ -1,0 +1,27 @@
+# Speed test: kitni tez chalta hai chhota LLM GitHub ke free CPU runner par (public repo, 4 vCPU / 16 GB RAM, GPU nahi).
+# Sirf manual trigger. Koi secret, strategy ya private repo yahan nahi hai. Output me sirf speed ke numbers print hote hain.
+name: LLM speed test (CPU)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine
+        run: |
+          nproc; free -g | head -2; df -h / | tail -1
+      - name: Install llama-cpp-python (CPU wheel)
+        run: |
+          python3 -m pip install --quiet llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Download models (generic open weights)
+        run: |
+          mkdir -p models
+          curl -sL -o models/q3b.gguf https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf
+          curl -sL -o models/q7b.gguf https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf
+          ls -la models
+      - name: Benchmark
+        run: python3 bench.py models/q3b.gguf models/q7b.gguf
