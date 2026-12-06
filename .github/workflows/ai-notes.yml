@@ -1,0 +1,34 @@
+# Private repo (trading-alert-app) ke picks ke liye AI wajah banata hai, result private repo me push. Public runner par chalta hai (free).
+# Sirf manual + schedule (pull_request par NAHI). Secret: PRIVATE_REPO_TOKEN (user khud banata/daalta hai). Log me koi data print nahi hota.
+name: AI notes (private picks -> private file)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Private repo checkout
+        uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: app
+          ref: main
+      - run: python3 -m pip install --quiet llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Model
+        run: |
+          mkdir -p models
+          curl -sL -o models/q14b.gguf https://huggingface.co/bartowski/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q4_K_M.gguf
+      - name: Notes banao (quiet)
+        run: python3 notes.py app/web/rank.json app/web/ai_notes.json models/q14b.gguf
+      - name: Private repo me push
+        run: |
+          cd app
+          git add web/ai_notes.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git -c user.name="uisrai-runner" -c user.email="actions@users.noreply.github.com" commit -qm "AI notes (14B, public runner)"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
