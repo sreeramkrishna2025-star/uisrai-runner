@@ -1,0 +1,18 @@
+# Quality test: NAKLI (dummy) stock data par model ka "idea + wajah". Sirf manual. Koi secret/strategy/private data nahi.
+name: LLM quality test (dummy data)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - run: |
+          mkdir -p models
+          curl -sL -o models/q7b.gguf https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf
+          curl -sL -o models/q3b.gguf https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf
+      - run: python3 quality.py models/q7b.gguf models/q3b.gguf
