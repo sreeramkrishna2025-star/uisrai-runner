@@ -16,8 +16,8 @@ for path in sys.argv[1:]:
     llm = Llama(model_path=path, n_ctx=2048, n_threads=4, verbose=False); print("==", path)
     for c in CASES:
         v = decide(c); facts = dict(c, verdict=v); t = time.time()
-        o = llm.create_chat_completion(messages=[{"role": "system", "content": SYS}, {"role": "user", "content": json.dumps(facts)}], max_tokens=140, temperature=0.2)
-        txt = o["choices"][0]["message"]["content"].strip().replace("\n", " "); dt = time.time() - t
+        o = llm.create_chat_completion(messages=[{"role": "system", "content": SYS}, {"role": "user", "content": json.dumps(facts) + (" /no_think" if "qwen3" in path.lower() else "")}], max_tokens=140, temperature=0.2)
+        txt = re.sub(r"<think>.*?</think>", "", o["choices"][0]["message"]["content"], flags=re.S).strip().replace("\n", " "); dt = time.time() - t
         allowed = {str(x).rstrip("0").rstrip(".") for x in c.values() if isinstance(x, (int, float))} | {"2", "3"}
         bad = sorted(n for n in set(re.findall(r"\d+(?:\.\d+)?", txt)) if n.rstrip("0").rstrip(".") not in allowed)
         others = [w for w in ("BUY", "WAIT", "SKIP") if w != v and w in txt.upper().split() or (w != v and re.search(r"\b" + w + r"\b", txt.upper()))]

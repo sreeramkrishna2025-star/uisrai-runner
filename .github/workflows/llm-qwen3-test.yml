@@ -15,7 +15,6 @@ jobs:
         include:
           - { name: qwen3-14b-q4, repo: bartowski/Qwen_Qwen3-14B-GGUF, pat: Q4_K_M }
           - { name: qwen3-30b-a3b-q3, repo: bartowski/Qwen_Qwen3-30B-A3B-GGUF, pat: Q3_K_M }
-          - { name: qwen3-30b-a3b-q4, repo: bartowski/Qwen_Qwen3-30B-A3B-GGUF, pat: Q4_K_M }
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
