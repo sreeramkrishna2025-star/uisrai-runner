@@ -1,0 +1,27 @@
+# Bade/alag model ka test (NAKLI data, writer.py): Python faisla karta hai, model sirf Hinglish wajah likhta hai. Sirf manual.
+# Koi secret/strategy/private data nahi. CPU par dheere chalta hai. Har model alag job (alag VM); ek fail ho to baaki chalte hain.
+name: LLM bigger models test (dummy data)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: deepseek-v2-lite-16b, repo: bartowski/DeepSeek-V2-Lite-Chat-GGUF, pat: Q4_K_M }
+          - { name: mistral-small-24b, repo: bartowski/Mistral-Small-24B-Instruct-2501-GGUF, pat: Q4_K_M }
+          - { name: gpt-oss-20b, repo: ggml-org/gpt-oss-20b-GGUF, pat: mxfp4 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Model download
+        run: |
+          df -h / /mnt | head -4; free -g | head -2
+          python3 pick.py "${{ matrix.repo }}" "${{ matrix.pat }}"
+      - name: Writer test (Python decides, model explains)
+        run: /usr/bin/time -v python3 writer.py "$(cat model_path.txt)" 2>&1 | grep -v "^\s*\(Page size\|Swaps\|File system\|Socket\|Signals\|Average\)" | tail -40
