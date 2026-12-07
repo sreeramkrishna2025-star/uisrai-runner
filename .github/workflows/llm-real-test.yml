@@ -1,0 +1,30 @@
+# Asli scanner data par Qwen3-30B-A3B (rulebook prompt). Public runner (free). LOG CHUP: sirf ginti. Asli output private repo ki ci-logs branch me.
+name: LLM real-data test (log chup)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: main
+          path: app
+      - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Model download
+        run: python3 pick.py bartowski/Qwen_Qwen3-30B-A3B-GGUF Q3_K_M > /dev/null 2>&1; test -s model_path.txt && echo "model ok"
+      - name: Test (log chup)
+        run: python3 real.py "$(cat model_path.txt)" app 2>/dev/null | grep "PUBLIC SUMMARY"
+      - name: Output private repo me
+        env:
+          T: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          d=$(mktemp -d); git clone -q --depth 1 --branch ci-logs "https://x-access-token:$T@github.com/sreeramkrishna2025-star/trading-alert-app.git" "$d" 2>/dev/null
+          mkdir -p "$d/real-llm"; cp real_out.txt "$d/real-llm/qwen3-30b-q3.txt"
+          cd "$d" && git add -A && git -c user.name=uisrai-runner -c user.email=a@b.c commit -qm "real llm test" && git push -q origin ci-logs && echo "private me save"
