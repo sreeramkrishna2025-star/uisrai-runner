@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: deepseek-v2-lite-16b, repo: bartowski/DeepSeek-V2-Lite-Chat-GGUF, pat: Q4_K_M }
+          - { name: deepseek-v2-lite-16b, repo: second-state/DeepSeek-V2-Lite-Chat-GGUF, pat: Q4_K_M }
           - { name: mistral-small-24b, repo: bartowski/Mistral-Small-24B-Instruct-2501-GGUF, pat: Q4_K_M }
           - { name: gpt-oss-20b, repo: ggml-org/gpt-oss-20b-GGUF, pat: mxfp4 }
     steps:
