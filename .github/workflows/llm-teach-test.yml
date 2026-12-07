@@ -1,0 +1,26 @@
+# Bade/alag model ka test (NAKLI data, teach.py): Python faisla karta hai, model sirf Hinglish wajah likhta hai. Sirf manual.
+# Koi secret/strategy/private data nahi. CPU par dheere chalta hai. Har model alag job (alag VM); ek fail ho to baaki chalte hain.
+name: LLM teach test (rulebook prompt, 40 cases) (dummy data)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: qwen25-14b-q4, repo: bartowski/Qwen2.5-14B-Instruct-GGUF, pat: Q4_K_M }
+          - { name: qwen3-30b-a3b-q3, repo: bartowski/Qwen_Qwen3-30B-A3B-GGUF, pat: Q3_K_M }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Model download
+        run: |
+          df -h / /mnt | head -4; free -g | head -2
+          python3 pick.py "${{ matrix.repo }}" "${{ matrix.pat }}"
+      - name: Writer test (Python decides, model explains)
+        run: /usr/bin/time -v python3 teach.py "$(cat model_path.txt)" 2>&1 | grep -v "^\s*\(Page size\|Swaps\|File system\|Socket\|Signals\|Average\)" | tail -60
