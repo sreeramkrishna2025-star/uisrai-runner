@@ -1,0 +1,78 @@
+name: daily-chain
+# Private repo ke 9 compute job yahan (public runner, free) chalte hain. Code private repo se token ke saath aata hai.
+# Public log me sirf step ka naam + ok/fail. Asli output private repo ki branch ci-logs me. Secret wale job (universe, zones, auto-trail) aur
+# market-data/intra/web PC par hi rehte hain. Result private repo par push hota hai (PAT) -> wahan web deploy khud chalta hai (PC runner).
+on:
+  schedule:
+    - cron: "20 10 * * 1-5"   # 15:50 IST; market-data ka intezaar khud karta hai
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: daily-chain
+  cancel-in-progress: false
+env:
+  R: sreeramkrishna2025-star/trading-alert-app
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    outputs:
+      ready: ${{ steps.w.outputs.ready }}
+    steps:
+      - id: w
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          today=$(TZ=Asia/Kolkata date +%F); dow=$(TZ=Asia/Kolkata date +%u)
+          [ "$dow" -ge 6 ] && { echo "weekend"; echo ready=false >> "$GITHUB_OUTPUT"; exit 0; }
+          for i in $(seq 1 90); do
+            td=$(gh api "repos/$R/contents/status.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null)
+            [ "$td" = "$today" ] && { echo "market-data ready ($td)"; echo ready=true >> "$GITHUB_OUTPUT"; exit 0; }
+            sleep 120
+          done
+          echo "aaj ka market-data nahi aaya (chhutti?), chain skip"; echo ready=false >> "$GITHUB_OUTPUT"
+  lane:
+    needs: wait
+    if: needs.wait.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: a, jobs: "rank strong-hth-zone v20 tm-scan" }
+          - { lane: b, jobs: "zone-tested htf-reaction smc" }
+          - { lane: c, jobs: "sector-rot signal-data" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: main
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: market-data
+          path: app/md
+      - name: pandas/numpy
+        run: python3 -m pip install -q --user --break-system-packages pandas numpy pyarrow 2>&1 | tail -1
+      - name: Jobs chalao (log chup)
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          CIPUSH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          JOBS: ${{ matrix.jobs }}
+        run: |
+          cd app; today=$(TZ=Asia/Kolkata date +%F)
+          for j in $JOBS; do
+            if [ "$j" = "tm-scan" ]; then   # 125m (market-intra) ka intezaar
+              for i in $(seq 1 60); do
+                td=$(gh api "repos/$R/contents/status_intra.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null)
+                [ "$td" = "$today" ] && break; sleep 120
+              done
+              git -C md pull -q --rebase origin market-data || true
+            fi
+            JOBNAME=$j bash ci/jobs/$j.sh || true
+          done
