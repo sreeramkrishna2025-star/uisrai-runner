@@ -32,8 +32,8 @@ jobs:
           now_d=$(TZ=Asia/Kolkata date +%F); hr=$(TZ=Asia/Kolkata date +%H); dow=$(TZ=Asia/Kolkata date +%u)
           get() { gh api "repos/$R/contents/status.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null; }
           td=$(get)
-          # Weekday dopahar/shaam: aaj ka market-data aane ka intezaar (max 3 ghante)
-          if [ "$dow" -le 5 ] && [ "$((10#$hr))" -ge 15 ] && [ "$((10#$hr))" -lt 22 ] && [ "$td" != "$now_d" ]; then
+          # Weekday 15:00-19:00 IST: aaj ka market-data aane ka intezaar (max 3 ghante); baad me seedha sabse naya din
+          if [ "$dow" -le 5 ] && [ "$((10#$hr))" -ge 15 ] && [ "$((10#$hr))" -lt 19 ] && [ "$td" != "$now_d" ]; then
             for i in $(seq 1 90); do td=$(get); [ "$td" = "$now_d" ] && break; sleep 120; done
           fi
           # Sabse naya trading day lo, bas 4 din se purana na ho (late schedule / weekend par bhi pichhla din chal jaye)
