@@ -1,0 +1,33 @@
+name: Keepalive (schedule chalu rakho)
+
+# GitHub public repo me 60 din tak koi activity na ho to scheduled workflows khud band kar deta hai.
+# Ye har mahine ek chhota commit (.keepalive me sirf tareekh) karta hai aur daily-chain ko enable rakhta hai.
+on:
+  schedule:
+    - cron: "17 4 1,15 * *"   # har mahine 1 aur 15 tareekh, 09:47 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tareekh wala commit
+        run: |
+          date -u +%F > .keepalive
+          git config user.name "keepalive-bot"
+          git config user.email "keepalive-bot@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive $(date -u +%F)" || echo "kuch badla nahi"
+          git push
+      - name: Scheduled workflows enable rakho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for w in daily-chain.yml keepalive.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$w/enable" && echo "$w enabled"
+          done
