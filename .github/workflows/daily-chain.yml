@@ -4,7 +4,11 @@ name: daily-chain
 # market-data/intra/web PC par hi rehte hain. Result private repo par push hota hai (PAT) -> wahan web deploy khud chalta hai (PC runner).
 on:
   schedule:
-    - cron: "20 10 * * 1-5"   # 15:50 IST; market-data ka intezaar khud karta hai
+    # GitHub ka schedule kabhi ghanton (agle din tak) late chalta hai, isliye 3 mauke.
+    # Har trading day sirf ek baar chalta hai (cache marker), baaki mauke khud skip.
+    - cron: "20 10 * * 1-5"   # 15:50 IST
+    - cron: "30 16 * * 1-5"   # 22:00 IST
+    - cron: "0 3 * * 2-6"     # 08:30 IST agli subah
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,20 +22,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 200
     outputs:
-      ready: ${{ steps.w.outputs.ready }}
+      ready: ${{ steps.done.outputs.cache-hit != 'true' && steps.w.outputs.ready || 'false' }}
+      day: ${{ steps.w.outputs.day }}
     steps:
       - id: w
         env:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
         run: |
-          today=$(TZ=Asia/Kolkata date +%F); dow=$(TZ=Asia/Kolkata date +%u)
-          [ "$dow" -ge 6 ] && { echo "weekend"; echo ready=false >> "$GITHUB_OUTPUT"; exit 0; }
-          for i in $(seq 1 90); do
-            td=$(gh api "repos/$R/contents/status.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null)
-            [ "$td" = "$today" ] && { echo "market-data ready ($td)"; echo ready=true >> "$GITHUB_OUTPUT"; exit 0; }
-            sleep 120
-          done
-          echo "aaj ka market-data nahi aaya (chhutti?), chain skip"; echo ready=false >> "$GITHUB_OUTPUT"
+          now_d=$(TZ=Asia/Kolkata date +%F); hr=$(TZ=Asia/Kolkata date +%H); dow=$(TZ=Asia/Kolkata date +%u)
+          get() { gh api "repos/$R/contents/status.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null; }
+          td=$(get)
+          # Weekday dopahar/shaam: aaj ka market-data aane ka intezaar (max 3 ghante)
+          if [ "$dow" -le 5 ] && [ "$((10#$hr))" -ge 15 ] && [ "$((10#$hr))" -lt 22 ] && [ "$td" != "$now_d" ]; then
+            for i in $(seq 1 90); do td=$(get); [ "$td" = "$now_d" ] && break; sleep 120; done
+          fi
+          # Sabse naya trading day lo, bas 4 din se purana na ho (late schedule / weekend par bhi pichhla din chal jaye)
+          if [ -n "$td" ]; then age=$(( ( $(date -d "$now_d" +%s) - $(date -d "$td" +%s) ) / 86400 )); else age=99; fi
+          if [ "$age" -le 4 ]; then
+            echo "market-data ready: $td ($age din purana)"; echo ready=true >> "$GITHUB_OUTPUT"
+          else
+            echo "market-data purana ya nahi mila ($td), chain skip"; echo ready=false >> "$GITHUB_OUTPUT"
+          fi
+          echo "day=${td:-none}" >> "$GITHUB_OUTPUT"
+      - id: done
+        if: steps.w.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .chain-done
+          key: chain-done-${{ steps.w.outputs.day }}
+          lookup-only: true
+      - if: steps.done.outputs.cache-hit == 'true'
+        run: echo "${{ steps.w.outputs.day }} ka chain pehle hi chal chuka, skip"
   lane:
     needs: wait
     if: needs.wait.outputs.ready == 'true'
@@ -64,15 +85,27 @@ jobs:
           GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
           CIPUSH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
           JOBS: ${{ matrix.jobs }}
+          DAY: ${{ needs.wait.outputs.day }}
         run: |
           cd app; today=$(TZ=Asia/Kolkata date +%F)
           for j in $JOBS; do
             if [ "$j" = "tm-scan" ]; then   # 125m (market-intra) ka intezaar
-              for i in $(seq 1 60); do
+              for i in $(seq 1 15); do   # intra (125m) ka max 30 min intezaar, phir purane intra se hi
                 td=$(gh api "repos/$R/contents/status_intra.json?ref=market-data" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('trading_day',''))" 2>/dev/null)
-                [ "$td" = "$today" ] && break; sleep 120
+                [ "$td" = "$DAY" ] && break; sleep 120
               done
               git -C md pull -q --rebase origin market-data || true
             fi
             JOBNAME=$j bash ci/jobs/$j.sh || true
           done
+  mark:
+    # Is trading day ka chain ho gaya: marker save, taaki baaki schedule mauke dobara na chalaye
+    needs: [wait, lane]
+    if: needs.lane.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p .chain-done && echo "${{ needs.wait.outputs.day }}" > .chain-done/day
+      - uses: actions/cache/save@v4
+        with:
+          path: .chain-done
+          key: chain-done-${{ needs.wait.outputs.day }}
