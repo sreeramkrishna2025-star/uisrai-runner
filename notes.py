@@ -1,27 +1,62 @@
-# Private repo ki rank.json ke har pick ke liye local model (21 Dec se Qwen3-30B-A3B) se 2 vakya ki Hinglish wajah likhta hai. FAISLA (entry/SL/score) Python ke data se aata hai, model kuch nahi badalta.
+# Private repo (app/) ke Daily rank picks ke liye: FAISLA Python se (app/pipeline/ai/faisla.py, private), model sirf 1-2 line Hinglish wajah likhta hai.
+# 21 Dec 2026: user ne "B" (faisla + wajah) chuna. Model: Qwen3-30B-A3B (teach test me 0 galti).
 # LOG ME KUCH PRINT NAHI HOTA (sirf ginti): public log sabko dikhta hai. Output sirf file me jaata hai, jo private repo me push hoti hai.
-import sys, json, re
+import sys, os, json, re
+sys.path.insert(0, os.path.join("app", "pipeline", "ai"))
+from faisla import faisle, tathya          # private repo ka code (checkout ke baad hi milta hai)
 from llama_cpp import Llama
-src, dst, model = sys.argv[1], sys.argv[2], sys.argv[3]
-MNAME = model.split("/")[-1].replace(".gguf", ""); QWEN3 = "qwen3" in MNAME.lower()
-d = json.load(open(src)); rows = d.get("rows", [])[:20]
-llm = Llama(model_path=model, n_ctx=2048, n_threads=4, verbose=False)
-SYS = ("Tum ek trading helper ho. Diye gaye facts se sirf 2 chhote vakya me aasaan Hinglish (Roman Hindi) me likho ki ye pick kyu dikha. "
-       "Sirf wahi numbers likho jo diye gaye hain. Koi naya number, salah ya order mat likho: kharido, becho, lo, karo, rakho jaise shabd bilkul nahi. Sirf batao: kaun sa timeframe, kaun sa zone pattern, entry, SL aur risk % kitna hai. Kisi chance/probability ya liquidity ki baat mat karo.")
-def tmpl(r):
-    return f"{r['tf']} {r['pattern']} zone: entry {r['entry']}, SL {r['sl']} (risk {r['risk_pct']}%)."
+
+web, dst, model = sys.argv[1], sys.argv[2], sys.argv[3]
+MNAME = os.path.basename(model).replace(".gguf", ""); QWEN3 = "qwen3" in MNAME.lower()
+V3 = ("SETUP BANA", "INTEZAAR", "BACHHO")
+SYS = """Tum ek teacher ho jo swing trader ko ek stock ka haal aasaan Hinglish (Roman Hindi) me samjhate ho.
+FAISLA aur saare tathya pehle se diye hain. Tum KHUD kuch tay nahi karte, sirf 1-2 chhote vakya me wajah likhte ho.
+Niyam:
+- Jawab faisle ke shabd se shuru karo (jaise "INTEZAAR: ..."). Baaki do faislon ke shabd bilkul mat likho, "nahi" ke saath bhi nahi.
+- Sirf wahi numbers likho jo tathya me hain. Naya number, naya rule, salah ya order mat likho (kharido, becho, lagao jaise shabd nahi).
+- UPAR/NEECHE wahi likho jo tathya me hai. Trend wahi likho jo tathya me hai.
+- SETUP BANA: bhaav entry ke paas aur trend saath. INTEZAAR: bhaav entry se door ya kamzor point 3-4 ya data adhoora. BACHHO: tathya me "khaas wajah" ya 5+ kamzor point."""
+EX = [
+ ("tathya: weekly zone, GTF Daily=Up, bhaav entry se 0.9% UPAR, entry 2565, SL 2262.13, kamzor point 0. faisla=SETUP BANA",
+  "SETUP BANA: bhaav entry 2565 ke paas (0.9% upar) hai aur GTF Daily Up hai. SL 2262.13, koi kamzor point nahi."),
+ ("tathya: quarterly zone, GTF Monthly=Up, bhaav entry se 6.4% UPAR, entry 300.0, SL 250.0, kamzor point 1 (P/E mehnga). faisla=INTEZAAR",
+  "INTEZAAR: bhaav entry 300.0 se 6.4% upar hai, abhi door hai. GTF Monthly Up hai, bhaav entry ke paas aaye tab dekhna."),
+ ("tathya: daily zone, GTF Daily=Down, bhaav entry se 0.5% NEECHE, entry 80.0, SL 74.0, kamzor point 2 (karza zyada, promoter ghata), khaas wajah: GTF Daily Down. faisla=BACHHO",
+  "BACHHO: GTF Daily Down hai, isliye rule me trade nahi banta. Karza zyada aur promoter ghata, ye 2 kamzor point bhi hain."),
+]
+BAN = re.compile(r"(buy|sell|kharid|becho|bech|lagao|order|chance|probab|guarantee)", re.I)
+
+
+def nums(t):
+    return {n.rstrip("0").rstrip(".") for n in re.findall(r"\d+(?:\.\d+)?", t)}
+
+
+def template(x):
+    t = tathya("", x).split(". faisla=")[0].replace("tathya: ", "")
+    return f"{x['verdict']}: {t}."
+
+
+asof, F = faisle(web, top=20)
+llm = Llama(model_path=model, n_ctx=4096, n_threads=4, verbose=False)
 out = {}; ok = fb = 0
-for r in rows:
-    f = {k: r.get(k) for k in ("tf", "pattern", "score", "entry", "sl", "risk_pct")}
-    allowed = {str(v).rstrip("0").rstrip(".") for v in f.values() if isinstance(v, (int, float))} | {"1", "2", "3"}
+for s, x in F.items():
+    t_in = tathya(s, x); allowed = nums(t_in) | {"1", "2", "3", "4", "5"}
+    good, txt = False, ""
     try:
-        t = llm.create_chat_completion(messages=[{"role": "system", "content": SYS}, {"role": "user", "content": json.dumps(f) + (" /no_think" if QWEN3 else "")}], max_tokens=160, temperature=0.2)["choices"][0]["message"]["content"]
-        t = re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip().replace("\n", " ")
-        bad = [n for n in set(re.findall(r"\d+(?:\.\d+)?", t)) if n.rstrip("0").rstrip(".") not in allowed]
-        good = t and not bad and "{" not in t and len(t) < 400 and not re.search(r"(buy|sell|kharid|becho|bech|\blo\b|karo|rakho|rakh|chance|probab|liquid)", t, re.I) and len(re.findall(r"\.(?!\d)", t)) <= 3
+        msgs = [{"role": "system", "content": SYS}]
+        for u, a in EX:
+            msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
+        msgs.append({"role": "user", "content": t_in + (" /no_think" if QWEN3 else "")})
+        txt = llm.create_chat_completion(messages=msgs, max_tokens=140, temperature=0.1)["choices"][0]["message"]["content"]
+        txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip().replace("\n", " ")
+        up = txt.upper()
+        good = (bool(txt) and up.startswith(x["verdict"]) and not any(w in up for w in V3 if w != x["verdict"])
+                and not (nums(txt) - allowed) and not BAN.search(txt) and len(txt) < 360
+                and len(re.findall(r"\.(?!\d)", txt)) <= 3)
     except Exception:
         good = False
-    out[r["sym"]] = {"note": t if good else tmpl(r), "by": "ai" if good else "template"}
-    ok += bool(good); fb += (not good)
-json.dump({"asof": d.get("asof"), "model": MNAME, "notes": out}, open(dst, "w"), ensure_ascii=False)
-print(f"picks {len(rows)} | model note {ok} | template fallback {fb}")  # 21 Dec: dashamlav ke point ab vakya nahi gine jaate
+    out[s] = {"verdict": x["verdict"], "note": txt if good else template(x), "by": "ai" if good else "template",
+              "trend": f"GTF {x['trend_frame']} {x['trend']}", "gap": x["gap"], "kamzor": x["kamzor"]}
+    ok += good; fb += (not good)
+json.dump({"asof": asof, "model": MNAME, "kind": "faisla+wajah", "notes": out}, open(dst, "w"), ensure_ascii=False)
+print(f"picks {len(F)} | model note {ok} | template fallback {fb}")
