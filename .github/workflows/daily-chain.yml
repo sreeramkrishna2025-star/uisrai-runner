@@ -109,3 +109,9 @@ jobs:
         with:
           path: .chain-done
           key: chain-done-${{ needs.wait.outputs.day }}
+  notes:
+    # 21 Dec: rank ke naye picks par AI notes (Qwen3-30B-A3B, free runner, ~10 min)
+    needs: [wait, lane]
+    if: needs.lane.result == 'success'
+    uses: ./.github/workflows/ai-notes.yml
+    secrets: inherit

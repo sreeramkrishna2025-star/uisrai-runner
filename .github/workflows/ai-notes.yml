@@ -1,8 +1,10 @@
 # Private repo (trading-alert-app) ke picks ke liye AI wajah banata hai, result private repo me push. Public runner par chalta hai (free).
-# Sirf manual + schedule (pull_request par NAHI). Secret: PRIVATE_REPO_TOKEN (user khud banata/daalta hai). Log me koi data print nahi hota.
+# 21 Dec: model Qwen3-30B-A3B (Q3_K_M) - teach test me 2 baar 0 galti, 14B se ~2x tez.
+# Roz daily-chain ke baad chalta hai (workflow_call) + manual. Secret: PRIVATE_REPO_TOKEN. Log me koi data print nahi hota.
 name: AI notes (private picks -> private file)
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -11,6 +13,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/uisrai-runner
       - name: Private repo checkout
         uses: actions/checkout@v4
         with:
@@ -18,17 +22,15 @@ jobs:
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}
           path: app
           ref: main
-      - run: python3 -m pip install --quiet llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - name: Model
-        run: |
-          mkdir -p models
-          curl -sL -o models/q14b.gguf https://huggingface.co/bartowski/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q4_K_M.gguf
+        run: python3 pick.py bartowski/Qwen_Qwen3-30B-A3B-GGUF Q3_K_M > /dev/null
       - name: Notes banao (quiet)
-        run: python3 notes.py app/web/rank.json app/web/ai_notes.json models/q14b.gguf
+        run: python3 notes.py app/web/rank.json app/web/ai_notes.json "$(cat model_path.txt)"
       - name: Private repo me push
         run: |
           cd app
           git add web/ai_notes.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git -c user.name="uisrai-runner" -c user.email="actions@users.noreply.github.com" commit -qm "AI notes (14B, public runner)"
+          git -c user.name="uisrai-runner" -c user.email="actions@users.noreply.github.com" commit -qm "AI notes $(python3 -c "import json;print(json.load(open('web/ai_notes.json')).get('asof'))") (Qwen3-30B-A3B, public runner)"
           for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
