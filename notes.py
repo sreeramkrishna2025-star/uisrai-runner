@@ -15,13 +15,14 @@ Niyam:
 - Jawab faisle ke shabd se shuru karo (jaise "INTEZAAR: ..."). Baaki do faislon ke shabd bilkul mat likho, "nahi" ke saath bhi nahi.
 - Sirf wahi numbers likho jo tathya me hain. Naya number, naya rule, salah ya order mat likho (kharido, becho, lagao jaise shabd nahi).
 - UPAR/NEECHE wahi likho jo tathya me hai. Trend wahi likho jo tathya me hai.
-- SETUP BANA: bhaav entry ke paas aur trend saath. INTEZAAR: bhaav entry se door ya kamzor point 3-4 ya data adhoora. BACHHO: tathya me "khaas wajah" ya 5+ kamzor point."""
+- Faisle ki wajah tathya ke "wajah:" hisse me di hai: wahi likho, apni taraf se nayi wajah mat banao. "wajah" na ho (SETUP BANA) to: bhaav entry ke paas hai aur trend saath hai.
+- Kamzor point ki ginti wahi likho jo tathya me hai. Ginti 0 se zyada ho to "koi kamzor point nahi" kabhi mat likho."""
 EX = [
  ("tathya: weekly zone, GTF Daily=Up, bhaav entry se 0.9% UPAR, entry 2565, SL 2262.13, kamzor point 0. faisla=SETUP BANA",
   "SETUP BANA: bhaav entry 2565 ke paas (0.9% upar) hai aur GTF Daily Up hai. SL 2262.13, koi kamzor point nahi."),
- ("tathya: quarterly zone, GTF Monthly=Up, bhaav entry se 6.4% UPAR, entry 300.0, SL 250.0, kamzor point 1 (P/E mehnga). faisla=INTEZAAR",
+ ("tathya: quarterly zone, GTF Monthly=Up, bhaav entry se 6.4% UPAR, entry 300.0, SL 250.0, kamzor point 1 (P/E mehnga), wajah: bhaav entry se 6.4% upar, abhi door. faisla=INTEZAAR",
   "INTEZAAR: bhaav entry 300.0 se 6.4% upar hai, abhi door hai. GTF Monthly Up hai, bhaav entry ke paas aaye tab dekhna."),
- ("tathya: daily zone, GTF Daily=Down, bhaav entry se 0.5% NEECHE, entry 80.0, SL 74.0, kamzor point 2 (karza zyada, promoter ghata), khaas wajah: GTF Daily Down. faisla=BACHHO",
+ ("tathya: daily zone, GTF Daily=Down, bhaav entry se 0.5% NEECHE, entry 80.0, SL 74.0, kamzor point 2 (karza zyada, promoter ghata), wajah: GTF Daily Down. faisla=BACHHO",
   "BACHHO: GTF Daily Down hai, isliye rule me trade nahi banta. Karza zyada aur promoter ghata, ye 2 kamzor point bhi hain."),
 ]
 BAN = re.compile(r"(buy|sell|kharid|becho|bech|lagao|order|chance|probab|guarantee)", re.I)
@@ -54,7 +55,9 @@ for s, x in F.items():
         up = txt.upper()
         good = (bool(txt) and up.startswith(x["verdict"]) and not any(w in up for w in V3 if w != x["verdict"])
                 and not (nums(txt) - allowed) and not BAN.search(txt) and len(txt) < 360
-                and len(re.findall(r"\.(?!\d)", txt)) <= 3)
+                and len(re.findall(r"\.(?!\d)", txt)) <= 3
+                and not (x["kamzor"] > 0 and re.search(r"(koi|ek bhi) kamzor point nahi", txt, re.I))
+                and not (x["kamzor"] == 0 and re.search(r"[1-9] kamzor point", txt, re.I)))
     except Exception:
         good = False
     out[s] = {"verdict": x["verdict"], "note": txt if good else template(x), "by": "ai" if good else "template",
