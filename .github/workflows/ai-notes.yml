@@ -26,7 +26,7 @@ jobs:
       - name: Model
         run: python3 pick.py bartowski/Qwen_Qwen3-30B-A3B-GGUF Q3_K_M > /dev/null
       - name: Notes banao (quiet)
-        run: python3 notes.py app/web/rank.json app/web/ai_notes.json "$(cat model_path.txt)"
+        run: python3 notes.py app/web app/web/ai_notes.json "$(cat model_path.txt)"
       - name: Private repo me push
         run: |
           cd app

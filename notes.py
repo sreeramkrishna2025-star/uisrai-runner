@@ -37,6 +37,8 @@ def template(x):
 
 
 asof, F = faisle(web, top=20)
+if not F:
+    sys.exit("faisla nahi bana (rank.json nahi mila ya khali) - purani file nahi badli")
 llm = Llama(model_path=model, n_ctx=4096, n_threads=4, verbose=False)
 out = {}; ok = fb = 0
 for s, x in F.items():
