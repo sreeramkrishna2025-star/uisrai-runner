@@ -18,10 +18,10 @@ for r in rows:
         t = llm.create_chat_completion(messages=[{"role": "system", "content": SYS}, {"role": "user", "content": json.dumps(f) + (" /no_think" if QWEN3 else "")}], max_tokens=160, temperature=0.2)["choices"][0]["message"]["content"]
         t = re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip().replace("\n", " ")
         bad = [n for n in set(re.findall(r"\d+(?:\.\d+)?", t)) if n.rstrip("0").rstrip(".") not in allowed]
-        good = t and not bad and "{" not in t and len(t) < 400 and not re.search(r"(buy|sell|kharid|becho|bech|\blo\b|karo|rakho|rakh|chance|probab|liquid)", t, re.I) and t.count(".") <= 3
+        good = t and not bad and "{" not in t and len(t) < 400 and not re.search(r"(buy|sell|kharid|becho|bech|\blo\b|karo|rakho|rakh|chance|probab|liquid)", t, re.I) and len(re.findall(r"\.(?!\d)", t)) <= 3
     except Exception:
         good = False
     out[r["sym"]] = {"note": t if good else tmpl(r), "by": "ai" if good else "template"}
     ok += bool(good); fb += (not good)
 json.dump({"asof": d.get("asof"), "model": MNAME, "notes": out}, open(dst, "w"), ensure_ascii=False)
-print(f"picks {len(rows)} | model note {ok} | template fallback {fb}")
+print(f"picks {len(rows)} | model note {ok} | template fallback {fb}")  # 21 Dec: dashamlav ke point ab vakya nahi gine jaate
