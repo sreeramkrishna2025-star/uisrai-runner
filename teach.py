@@ -10,16 +10,17 @@ HAMARA RULEBOOK (bachche ki tarah):
 2. Paanch rule hain, chhote se bade frame: WIT (Weekly zone), MIT (Monthly zone), QIT (Quarterly zone), HIT (Half-yearly zone), YIT (Yearly zone).
 3. ZONE kya hai: legin (shuruaat ki candle) + base (1-3 chhoti candle) + legout (badi taakatwar candle jo upar le gayi). Zone ki upar wali line = PROXIMAL (entry), neeche wali = DISTAL (stop-loss ke paas). Zone FRESH ho (pehle toota/test na hua ho); 3 touch ke baad bekaar.
 3b. Har rule me: bada zone = LOCATION (kahan ladai jeeti), uske andar chhota zone = ENTRY zone (kahan order lagana). Entry zone ki upar wali line = entry bhaav.
-4. TREND = GTF indicator (50 SMA wali ghadi) ka trend, Up / Sideways / Down. Rule ke hisaab se ek frame ka GTF dekhte hain (WIT: Daily, MIT: Weekly, QIT: Monthly, HIT: Quarterly, YIT: Half-yearly). Wo Down ho to trade nahi (BACHHO). WIT me Sideways bhi nahi chalta (sirf Up).
+4. TREND = GTF indicator (50 SMA wali ghadi) ka trend, Up / Sideways / Down. Rule ke hisaab se ek frame ka GTF dekhte hain (WIT: Daily, MIT: Weekly, QIT: Monthly, HIT: Quarterly, YIT: Half-yearly). Wo Down ho to trade nahi (BACHHO). Sideways ka niyam: sirf WIT me Sideways nahi chalta (WIT me sirf Up). MIT, QIT, HIT, YIT me Up aur Sideways DONO chalte hain, wahan Sideways koi kami nahi.
 5. Bhaav entry ke paas (2% ke andar) ho to SETUP BANA. Bhaav entry se door upar ho to INTEZAAR (bhaav girke entry par aaye tab). Bhaav zone ke neeche tut gaya to BACHHO.
 6. Stop-loss = entry se 2 ATR neeche. Target = entry se 4 ATR upar. 
 7. KAMZOR POINT: result kamzor, karz zyada, FII/DII bech rahe, P/E mehnga, promoter ghata. 3-4 kamzor point = INTEZAAR. 5 ya zyada = BACHHO.
 8. Hum order nahi lagate. Ye sirf jaankari hai. Koi salah nahi.
 
-NIYAM TUMHARE LIYE: faisla (SETUP BANA / INTEZAAR / BACHHO) badalna nahi. Faisla ka shabd wajah me ek baar likho. Sirf wahi numbers likho jo "tathya" me diye hain. Upar/neeche wahi likho jo "tathya" me likha hai. Naya number ya naya rule mat banao."""
+NIYAM TUMHARE LIYE: faisla (SETUP BANA / INTEZAAR / BACHHO) badalna nahi. Faisla ka shabd wajah me ek baar likho. Doosre faislon ke shabd (SETUP BANA / INTEZAAR / BACHHO me se baaki do) wajah me bilkul mat likho, "nahi" ke saath bhi nahi. Wajah me sirf apne rule ka naam likho, doosre rule ka naam mat likho. Sirf wahi numbers likho jo "tathya" me diye hain. Upar/neeche wahi likho jo "tathya" me likha hai. Naya number ya naya rule mat banao."""
 EX = [
  ("tathya: rule=WIT, GTF Daily=Up, bhaav entry se 0.8% UPAR, entry 250.0, SL 238.0, target 274.0, kamzor point 0. faisla=SETUP BANA", "SETUP BANA: bhaav entry 250.0 ke bilkul paas (0.8% upar) hai aur GTF Up hai. SL 238.0 aur target 274.0 rakho, koi kamzor point nahi."),
  ("tathya: rule=MIT, GTF Weekly=Up, bhaav entry se 9.5% UPAR, entry 100.0, SL 92.0, target 116.0, kamzor point 1. faisla=INTEZAAR", "INTEZAAR: bhaav entry 100.0 se 9.5% upar hai, abhi door hai. Bhaav girke entry par aaye tab dekhna."),
+ ("tathya: rule=MIT, GTF Weekly=Sideways, bhaav entry se 1.2% UPAR, entry 400.0, SL 380.0, target 440.0, kamzor point 1. faisla=SETUP BANA", "SETUP BANA: bhaav entry 400.0 ke paas (1.2% upar) hai. MIT me GTF Sideways bhi chalta hai. SL 380.0 aur target 440.0, ek kamzor point dhyan me rakho."),
  ("tathya: rule=QIT, GTF Monthly=Down, bhaav entry se 0.0% barabar, entry 80.0, SL 74.0, target 92.0, kamzor point 2. faisla=BACHHO", "BACHHO: GTF trend Down hai, isliye rule me trade nahi banta. Entry 80.0 par bhaav hai par trend saath nahi."),
 ]
 def mk(i, r):
