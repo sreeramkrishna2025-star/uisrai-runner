@@ -167,6 +167,7 @@ jobs:
       - name: NSE cache save (market-data branch)
         if: always()
         run: |
+          git config --global user.name "market-data-bot"; git config --global user.email "actions@users.noreply.github.com"
           cd app/md
           git add -A nse_fund 2>/dev/null || true
           git diff --cached --quiet && exit 0
@@ -174,8 +175,12 @@ jobs:
           for i in 1 2 3; do git pull -q --rebase origin market-data && git push -q origin HEAD:market-data && break; sleep 5; done
       - name: Upstox vs NSE milan + khali jagah bharna
         run: |
+          git config --global user.name "market-data-bot"; git config --global user.email "actions@users.noreply.github.com"
           cd app
-          git pull -q --rebase origin main || true
+          # job 3 ghante chalta hai: tab tak main aage badh gaya hoga -> naya main lo, NSE output saath rakho
+          cp web/fund_nse.json /tmp/fund_nse.json 2>/dev/null || true
+          git fetch -q origin main && git reset -q --hard origin/main
+          cp /tmp/fund_nse.json web/fund_nse.json 2>/dev/null || true
           python3 pipeline/fund_check.py 2>/dev/null | grep -oE "'(nse_stocks|stocks_with_diff|stocks_ok|filled_from_nse)': [0-9]+" | tr '\n' ' '; echo
       - name: Private repo me push (push = web deploy khud)
         run: |
