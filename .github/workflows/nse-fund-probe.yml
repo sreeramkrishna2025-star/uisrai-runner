@@ -9,4 +9,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 probe/nse_fund_probe.py TCS SBIN 360ONE
+      - run: python3 probe/nse_fund_probe2.py
