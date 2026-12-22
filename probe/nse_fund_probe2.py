@@ -1,16 +1,25 @@
-import json, time, http.cookiejar, urllib.request
+import json, time, http.cookiejar, urllib.request, datetime, re
 UA = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/plain,*/*", "Referer": "https://www.nseindia.com/"}
 op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-def get(u): return json.loads(op.open(urllib.request.Request(u, headers=UA), timeout=30).read())
+def get(u, js=True):
+    b = op.open(urllib.request.Request(u, headers=UA), timeout=30).read(); return json.loads(b) if js else b
+d = lambda s: datetime.datetime.strptime(s, "%d-%b-%Y") if s else datetime.datetime(1900, 1, 1)
 for s in ["TCS", "SBIN"]:
-    j = get(f"https://www.nseindia.com/api/results-comparision?symbol={s}")
-    rc = j["resCmpData"]; print(s, "rescmp n", len(rc), "periods:", [ (x.get("re_from_dt"), x.get("re_to_dt"), x.get("re_res_type"), x.get("re_create_dt")) for x in rc])
-    print("FULL0:", json.dumps({k: v for k, v in rc[0].items() if v not in (None, "", "-")})[:1800])
+    fq = get(f"https://www.nseindia.com/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly")
+    fq = sorted(fq, key=lambda x: d(x.get("toDate")), reverse=True)
+    print(s, "finq latest:", [(x.get("toDate"), x.get("consolidated"), bool(x.get("xbrl"))) for x in fq[:4]])
+    x = next((x for x in fq if x.get("xbrl") and x.get("consolidated") == "Consolidated"), fq[0]); time.sleep(1)
+    try:
+        b = get(x["xbrl"], js=False); t = b.decode("utf8", "ignore")
+        tags = sorted(set(re.findall(r"<in-[a-z-]+:([A-Za-z]+)", t)))
+        print(" finxbrl OK", len(b), "bytes, tags", len(tags), [g for g in tags if re.search(r"Revenue|ProfitLoss$|Borrow|Assets$|Liabilities$|CashFlow|OperatingActivities|EarningsPerShare", g)][:20])
+    except Exception as e: print(" finxbrl FAIL", e)
     time.sleep(1)
     sh = get(f"https://www.nseindia.com/api/corporate-share-holdings-master?index=equities&symbol={s}")
-    print("shp dates:", [x.get("date") for x in sh[:6]], "keys:", sorted(sh[0].keys()))
-    time.sleep(1)
-    fq = get(f"https://www.nseindia.com/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly")
-    fq = sorted(fq, key=lambda x: x.get("toDate") or "", reverse=True)
-    print("finq top:", json.dumps({k: fq[0].get(k) for k in ("toDate", "consolidated", "xbrl", "resultDetailedDataLink", "relatingTo", "filingDate")})[:600])
+    try:
+        b = get(sh[0]["xbrl"], js=False); t = b.decode("utf8", "ignore")
+        tags = sorted(set(re.findall(r"<in-[a-z-]+:([A-Za-z]+)", t)))
+        print(" shpxbrl OK", len(b), "bytes, tags", len(tags), [g for g in tags if re.search(r"Institution|Foreign|Mutual|Promoter|Percentage", g)][:25])
+        ctx = sorted(set(re.findall(r'contextRef="([^"]+)"', t)))[:40]; print(" ctx sample", ctx)
+    except Exception as e: print(" shpxbrl FAIL", e)
     time.sleep(1)
