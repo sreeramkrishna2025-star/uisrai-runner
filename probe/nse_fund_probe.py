@@ -1,12 +1,14 @@
 # 22 Dec 2026 probe: NSE ki public APIs se fundamentals ke kaunse fields milte hain (Upstox ki jagah). Sirf public company data.
 import json, time, http.cookiejar, urllib.request, sys
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-      "Accept": "application/json,text/plain,*/*", "Accept-Language": "en-US,en;q=0.9", "Referer": "https://www.nseindia.com/"}
+UA = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/plain,*/*", "Referer": "https://www.nseindia.com/"}
 cj = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 def get(u, js=True):
     r = op.open(urllib.request.Request(u, headers=UA), timeout=30); b = r.read()
     return json.loads(b) if js else b
-get("https://www.nseindia.com/", js=False); time.sleep(1)
+try:
+    get("https://www.nseindia.com", js=False); time.sleep(1)
+except Exception as e:
+    print("home fail (chalega):", e)
 def keys(x, d=0):
     if isinstance(x, dict): return {k: (keys(v, d+1) if d < 1 else type(v).__name__) for k, v in list(x.items())[:40]}
     if isinstance(x, list): return [f"list[{len(x)}]", keys(x[0], d) if x else None]
