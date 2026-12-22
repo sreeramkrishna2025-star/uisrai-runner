@@ -1,0 +1,12 @@
+name: NSE fundamentals probe (test)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 probe/nse_fund_probe.py TCS SBIN 360ONE
