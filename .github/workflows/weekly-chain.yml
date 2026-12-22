@@ -1,0 +1,136 @@
+# 22 Dec 2026 (user ne raasta 1 chuna): Result calendar (roz) + Fundamentals/Shareholding (Sunday) ab PC ki jagah yahan, free public runner par.
+# Code aur data private repo (trading-alert-app) ka hai: checkout karke yahin chalta hai, result wahi push hota hai.
+# LOG CHUP: script ka output /dev/null me jaata hai (public log sabko dikhta hai). Sirf "ho gaya / fail" dikhta hai.
+# Secrets: PRIVATE_REPO_TOKEN (pehle se), UPSTOX_ANALYTICS_TOKEN (Fundamentals ke liye; na ho to Fundamentals skip).
+name: Weekly chain (results + fundamentals -> private repo)
+on:
+  schedule:
+    - cron: "40 3 * * 1-5"    # roz 09:10 IST: result calendar
+    - cron: "30 4 * * 0"      # Sunday 10:00 IST: fundamentals + shareholding (+ result calendar)
+    - cron: "0 2 * * 1"       # Monday 07:30 IST: agar Sunday wala late/skip hua (har hafte ek hi baar, cache marker)
+  workflow_dispatch:
+    inputs:
+      fund:
+        description: "Fundamentals bhi chalao? (1 = haan)"
+        default: "0"
+permissions:
+  contents: read
+concurrency:
+  group: weekly-chain
+  cancel-in-progress: false
+env:
+  R: sreeramkrishna2025-star/trading-alert-app
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: main
+          path: app
+      - name: Result calendar (quiet)
+        run: |
+          cd app
+          python3 pipeline/results_calendar.py > /dev/null 2>&1 && echo "result calendar ho gaya" || echo "result calendar fail (purani dates rahengi)"
+      - name: Private repo me push
+        run: |
+          cd app
+          [ -f web/results.json ] || exit 0
+          git add web/results.json
+          if git diff --cached --quiet; then echo "koi nayi date nahi"; exit 0; fi
+          git -c user.name="results-bot" -c user.email="actions@users.noreply.github.com" commit -qm "Result calendar (public runner) $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+          echo "pushed"
+
+  fund_gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+      week: ${{ steps.g.outputs.week }}
+    steps:
+      - id: g
+        env:
+          HAS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN != '' }}
+        run: |
+          week=$(TZ=Asia/Kolkata date -d "$(TZ=Asia/Kolkata date +%F) -$(( $(TZ=Asia/Kolkata date +%u) % 7 )) days" +%F)   # is hafte ka Sunday
+          echo "week=$week" >> "$GITHUB_OUTPUT"
+          go=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then [ "${{ inputs.fund }}" = "1" ] && go=true
+          elif [ "${{ github.event.schedule }}" = "30 4 * * 0" ] || [ "${{ github.event.schedule }}" = "0 2 * * 1" ]; then go=true; fi
+          if [ "$go" = true ] && [ "$HAS_TOKEN" != "true" ]; then echo "UPSTOX_ANALYTICS_TOKEN secret nahi hai, fundamentals skip"; go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+      - id: done
+        if: steps.g.outputs.go == 'true' && github.event_name != 'workflow_dispatch'
+        uses: actions/cache/restore@v4
+        with:
+          path: .fund-done
+          key: fund-done-${{ steps.g.outputs.week }}
+          lookup-only: true
+      - if: steps.done.outputs.cache-hit == 'true'
+        run: echo "is hafte ke fundamentals pehle hi ho chuke" && exit 0
+
+  fund:
+    needs: fund_gate
+    if: needs.fund_gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: main
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: market-data
+          path: app/md
+      - id: cached
+        uses: actions/cache/restore@v4
+        with:
+          path: .fund-done
+          key: fund-done-${{ needs.fund_gate.outputs.week }}
+          lookup-only: true
+      - name: Python
+        if: steps.cached.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        run: python3 -m pip install -q --break-system-packages upstox-python-sdk pandas numpy > /dev/null 2>&1 || python3 -m pip install -q upstox-python-sdk pandas numpy > /dev/null 2>&1
+      - name: Fundamentals download (quiet)
+        id: dl
+        if: steps.cached.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          UPSTOX_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
+          OUT: md
+        run: |
+          cd app
+          if python3 pipeline/fund_download.py > /dev/null 2>&1; then echo "fundamentals ho gaye"; else echo "fundamentals fail"; exit 1; fi
+          python3 pipeline/fund_strong.py --raw md/fund --out web/fund-strong.json > /dev/null 2>&1 || echo "fund-strong skip"
+      - name: Raw data save (market-data branch)
+        if: steps.dl.outcome == 'success'
+        run: |
+          cd app/md
+          git add -A fund 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git -c user.name="market-data-bot" -c user.email="actions@users.noreply.github.com" commit -qm "Fundamentals (public runner) $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase origin market-data && git push -q origin HEAD:market-data && break; sleep 5; done
+      - name: web/fund.json + hold.json save (push = web deploy khud)
+        if: steps.dl.outcome == 'success'
+        run: |
+          cd app
+          git add web/fund.json web/hold.json web/fund-strong.json 2>/dev/null || true
+          git diff --cached --quiet && { echo "koi badlav nahi"; exit 0; }
+          git -c user.name="market-data-bot" -c user.email="actions@users.noreply.github.com" commit -qm "Fundamentals web data (public runner) $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+          echo "pushed"
+      - name: Marker
+        if: steps.dl.outcome == 'success'
+        run: mkdir -p .fund-done && echo "${{ needs.fund_gate.outputs.week }}" > .fund-done/week
+      - if: steps.dl.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .fund-done
+          key: fund-done-${{ needs.fund_gate.outputs.week }}
