@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.g.outputs.go }}
+      nse: ${{ steps.g.outputs.nse }}
       week: ${{ steps.g.outputs.week }}
     steps:
       - id: g
@@ -60,7 +61,8 @@ jobs:
           go=false
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then [ "${{ inputs.fund }}" = "1" ] && go=true
           elif [ "${{ github.event.schedule }}" = "30 4 * * 0" ] || [ "${{ github.event.schedule }}" = "0 2 * * 1" ]; then go=true; fi
-          if [ "$go" = true ] && [ "$HAS_TOKEN" != "true" ]; then echo "UPSTOX_ANALYTICS_TOKEN secret nahi hai, fundamentals skip"; go=false; fi
+          echo "nse=$go" >> "$GITHUB_OUTPUT"   # NSE wala hissa token ke bina bhi
+          if [ "$go" = true ] && [ "$HAS_TOKEN" != "true" ]; then echo "UPSTOX_ANALYTICS_TOKEN secret nahi hai, Upstox fundamentals skip (NSE chalega)"; go=false; fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
       - id: done
         if: steps.g.outputs.go == 'true' && github.event_name != 'workflow_dispatch'
@@ -134,3 +136,52 @@ jobs:
         with:
           path: .fund-done
           key: fund-done-${{ needs.fund_gate.outputs.week }}
+
+  nse:
+    # 22 Dec: NSE (Integrated Filing + Shareholding XBRL) se bhi fundamentals, phir Upstox se milan (fund_check.py).
+    # Upstox wale job ke baad (chahe wo skip/fail ho). Bina token ke chalta hai. Har hafte naye filings hi download.
+    needs: [fund_gate, fund]
+    if: always() && needs.fund_gate.outputs.nse == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: main
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: sreeramkrishna2025-star/trading-alert-app
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          ref: market-data
+          path: app/md
+      - name: NSE fundamentals (quiet, 200 min tak; baaki agle run me)
+        env:
+          OUT: md
+          NSE_BUDGET_MIN: "200"
+        run: |
+          cd app
+          python3 pipeline/nse_fund.py 2>/dev/null | grep -E "^nse_fund:" || echo "nse_fund fail"
+      - name: NSE cache save (market-data branch)
+        if: always()
+        run: |
+          cd app/md
+          git add -A nse_fund 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git -c user.name="market-data-bot" -c user.email="actions@users.noreply.github.com" commit -qm "NSE fundamentals cache (public runner) $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase origin market-data && git push -q origin HEAD:market-data && break; sleep 5; done
+      - name: Upstox vs NSE milan + khali jagah bharna
+        run: |
+          cd app
+          git pull -q --rebase origin main || true
+          python3 pipeline/fund_check.py 2>/dev/null | grep -oE "'(nse_stocks|stocks_with_diff|stocks_ok|filled_from_nse)': [0-9]+" | tr '\n' ' '; echo
+      - name: Private repo me push (push = web deploy khud)
+        run: |
+          cd app
+          git add web/fund.json web/hold.json web/fund_nse.json web/fund_check.json 2>/dev/null || true
+          git diff --cached --quiet && { echo "koi badlav nahi"; exit 0; }
+          git -c user.name="market-data-bot" -c user.email="actions@users.noreply.github.com" commit -qm "Fundamentals: NSE milan (public runner) $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+          echo "pushed"
