@@ -13,11 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: qwen25-14b-q4, repo: bartowski/Qwen2.5-14B-Instruct-GGUF, pat: Q4_K_M }
-          - { name: qwen3-30b-a3b-q3, repo: bartowski/Qwen_Qwen3-30B-A3B-GGUF, pat: Q3_K_M }
+          - { name: qwen36-35b-a3b-q2k, repo: bartowski/Qwen_Qwen3.6-35B-A3B-GGUF, pat: Q2_K }
+          - { name: qwen36-35b-a3b-iq3xxs, repo: bartowski/Qwen_Qwen3.6-35B-A3B-GGUF, pat: IQ3_XXS }
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m pip install --quiet llama-cpp-python huggingface_hub --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - run: python3 -c "import llama_cpp;print('llama_cpp',llama_cpp.__version__)"
       - name: Model download
         run: |
           df -h / /mnt | head -4; free -g | head -2
