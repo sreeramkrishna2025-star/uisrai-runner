@@ -38,13 +38,17 @@ def mk(i, r):
     return dict(t=t, v=v, d=d, nums={str(x).rstrip('0').rstrip('.') for x in (abs(gap), entry, sl, tg, flags, 2, 3, 4, 5)}, rule=rule)
 r = random.Random(7); CASES = [mk(i, r) for i in range(40)]
 for path in sys.argv[1:]:
-    llm = Llama(model_path=path, n_ctx=4096, n_threads=4, verbose=False); print("==", path); t0 = time.time(); bad = dict(verdict=0, number=0, direction=0, rule=0)
+    llm = Llama(model_path=path, n_ctx=4096, n_threads=4, verbose=False); print("==", path); NOTHINK = any(k in path.lower() for k in ("qwen3.5", "qwen3.6")); t0 = time.time(); bad = dict(verdict=0, number=0, direction=0, rule=0)
     for c in CASES:
         msgs = [{"role": "system", "content": RB}]
         for u, a in EX: msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
         msgs.append({"role": "user", "content": c["t"] + (" /no_think" if "qwen3" in path.lower() else "")})
-        o = llm.create_chat_completion(messages=msgs, max_tokens=120, temperature=0.1)
-        txt = re.sub(r"<think>.*?</think>", "", o["choices"][0]["message"]["content"], flags=re.S).strip().replace("\n", " ")
+        if NOTHINK:  # Qwen3.5/3.6: /no_think nahi maante; khali think block pehle se de do
+            pr = "".join("<|im_start|>%s\n%s<|im_end|>\n" % (m["role"], m["content"].replace(" /no_think", "")) for m in msgs) + "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+            raw = llm.create_completion(pr, max_tokens=120, temperature=0.1, stop=["<|im_end|>"])["choices"][0]["text"]
+        else:
+            raw = llm.create_chat_completion(messages=msgs, max_tokens=120, temperature=0.1)["choices"][0]["message"]["content"]
+        txt = re.sub(r"<think>.*?</think>", "", raw, flags=re.S).strip().replace("\n", " ")
         up = txt.upper()
         e = []
         if c["v"] not in up: e.append("verdict-shabd-nahi"); bad["verdict"] += 1
